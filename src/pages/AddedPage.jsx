@@ -1,3 +1,5 @@
+// src/pages/AddedPage.jsx - Fixed version with complete equipment details
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -15,6 +17,8 @@ import {
   Select,
   List,
   Pagination,
+  Divider,
+  Tag,
 } from "antd";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -25,6 +29,9 @@ import {
   FiEye,
   FiMapPin,
   FiAlertTriangle,
+  FiClock,
+  FiUser,
+  FiMonitor,
 } from "react-icons/fi";
 import {
   updateEquipment,
@@ -72,7 +79,6 @@ const AddedPage = () => {
     fetchUser();
   }, []);
 
-  // OPTIMIZED: Get data from Redux store (already loaded in App.jsx)
   const {
     myEquipments = [],
     equipmentTypes = [],
@@ -82,7 +88,6 @@ const AddedPage = () => {
     (state) => state.university
   );
 
-  // OPTIMIZED: Use data from Redux store instead of separate validation
   const getValidEquipment = () => {
     if (!Array.isArray(myEquipments)) {
       console.warn("myEquipments не является массивом:", myEquipments);
@@ -135,7 +140,6 @@ const AddedPage = () => {
     return grouped;
   };
 
-  // Get paginated items for specific type
   const getPaginatedItemsForType = (typeName, items) => {
     const currentPage = paginationByType[typeName] || 1;
     const pageSize = pageSizeByType[typeName] || 5;
@@ -150,7 +154,6 @@ const AddedPage = () => {
     };
   };
 
-  // Handle pagination change for specific type
   const handlePageChangeForType = (typeName, page, pageSize) => {
     setPaginationByType((prev) => ({
       ...prev,
@@ -165,7 +168,6 @@ const AddedPage = () => {
     }
   };
 
-  // Enhanced dependency check for specifications
   const checkEquipmentDependencies = async (equipment) => {
     setDeletingEquipment((prev) => new Set(prev).add(equipment.id));
 
@@ -173,7 +175,6 @@ const AddedPage = () => {
       const dependentSpecs = [];
       const typeName = equipment.type_data?.name?.toLowerCase() || "";
 
-      // Check if equipment uses any specifications
       const specChecks = [
         {
           field: "computer_specification_id",
@@ -235,7 +236,6 @@ const AddedPage = () => {
               (s) => s.id === equipment[check.field]
             );
             if (spec) {
-              // Check if this specification is used by other equipment
               const otherEquipmentUsingSpec = myEquipments.filter(
                 (eq) => eq.id !== equipment.id && eq[check.field] === spec.id
               );
@@ -260,7 +260,6 @@ const AddedPage = () => {
         setEquipmentToDelete(equipment);
         setDependencyModalVisible(true);
       } else {
-        // No dependencies, safe to delete
         confirmDirectDelete(equipment);
       }
     } catch (error) {
@@ -290,7 +289,6 @@ const AddedPage = () => {
     checkEquipmentDependencies(equipment);
   };
 
-  // Handle view button click
   const handleView = (equipment) => {
     setSelectedEquipment(equipment);
     setDetailModalVisible(true);
@@ -304,7 +302,6 @@ const AddedPage = () => {
   const handleEditModalClose = () => {
     setEditModalVisible(false);
     setSelectedEquipment(null);
-    // OPTIMIZED: Refresh equipment data using Redux action
     dispatch(getMyEquipments());
   };
 
@@ -317,7 +314,6 @@ const AddedPage = () => {
     try {
       await dispatch(deleteEquipment(id)).unwrap();
       message.success("Оборудование успешно удалено!");
-      // OPTIMIZED: Equipment will be automatically removed from store
     } catch (error) {
       console.error("Ошибка при удалении оборудования:", error);
       message.error("Ошибка при удалении оборудования");
@@ -328,10 +324,8 @@ const AddedPage = () => {
     setFilters((prev) => ({
       ...prev,
       [key]: value,
-      // Reset room filter when building changes
       ...(key === "building_id" ? { room_id: null } : {}),
     }));
-    // Reset pagination for all types when filters change
     setPaginationByType({});
     setPageSizeByType({});
   };
@@ -350,10 +344,395 @@ const AddedPage = () => {
     return filters.building_id || filters.room_id || filters.type_id;
   };
 
-  // Get rooms for selected building
   const getFilteredRooms = () => {
     if (!filters.building_id) return rooms;
     return rooms.filter((room) => room.building === filters.building_id);
+  };
+
+  // Helper function to render specification details based on equipment type
+  const renderSpecificationDetails = (equipment) => {
+    const typeName = equipment.type_data?.name?.toLowerCase() || "";
+
+    // Computer, Notebook, Monoblok specifications
+    if (
+      typeName.includes("компьютер") ||
+      typeName.includes("ноутбук") ||
+      typeName.includes("моноблок")
+    ) {
+      const spec =
+        equipment.computer_specification_data ||
+        equipment.notebook_specification_data ||
+        equipment.monoblok_specification_data ||
+        equipment.computer_details ||
+        equipment.notebook_char ||
+        equipment.monoblok_char;
+
+      if (spec) {
+        return (
+          <div className="mt-4">
+            <h4 className="font-medium mb-3 text-gray-700">
+              Технические характеристики
+            </h4>
+            <div className="bg-gray-50 p-4 rounded-lg">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                {spec.cpu && (
+                  <div>
+                    <span className="text-gray-600">Процессор:</span>
+                    <div className="font-medium">{spec.cpu}</div>
+                  </div>
+                )}
+                {spec.ram && (
+                  <div>
+                    <span className="text-gray-600">ОЗУ:</span>
+                    <div className="font-medium">{spec.ram}</div>
+                  </div>
+                )}
+                {(spec.storage ||
+                  (spec.disk_specifications &&
+                    spec.disk_specifications.length > 0)) && (
+                  <div>
+                    <span className="text-gray-600">Накопитель:</span>
+                    <div className="font-medium">
+                      {spec.disk_specifications &&
+                      spec.disk_specifications.length > 0
+                        ? spec.disk_specifications
+                            .map(
+                              (disk) =>
+                                `${disk.capacity_gb}GB ${disk.disk_type}`
+                            )
+                            .join(", ")
+                        : spec.storage}
+                    </div>
+                  </div>
+                )}
+                {spec.gpu_specifications &&
+                  spec.gpu_specifications.length > 0 && (
+                    <div>
+                      <span className="text-gray-600">Видеокарта:</span>
+                      <div className="font-medium">
+                        {spec.gpu_specifications
+                          .map((gpu) => gpu.model)
+                          .join(", ")}
+                      </div>
+                    </div>
+                  )}
+                {spec.monitor_size && (
+                  <div>
+                    <span className="text-gray-600">Размер монитора:</span>
+                    <div className="font-medium">{spec.monitor_size}"</div>
+                  </div>
+                )}
+                {spec.screen_size && (
+                  <div>
+                    <span className="text-gray-600">Размер экрана:</span>
+                    <div className="font-medium">{spec.screen_size}"</div>
+                  </div>
+                )}
+                <div>
+                  <span className="text-gray-600">Клавиатура:</span>
+                  <div className="font-medium">
+                    {spec.has_keyboard ? "Есть" : "Нет"}
+                  </div>
+                </div>
+                <div>
+                  <span className="text-gray-600">Мышь:</span>
+                  <div className="font-medium">
+                    {spec.has_mouse ? "Есть" : "Нет"}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Projector specifications
+    if (typeName.includes("проектор")) {
+      const spec =
+        equipment.projector_specification_data || equipment.projector_char;
+      if (spec) {
+        return (
+          <div className="mt-4">
+            <h4 className="font-medium mb-3 text-gray-700">
+              Характеристики проектора
+            </h4>
+            <div className="bg-gray-50 p-4 rounded-lg">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                {spec.model && (
+                  <div>
+                    <span className="text-gray-600">Модель:</span>
+                    <div className="font-medium">{spec.model}</div>
+                  </div>
+                )}
+                {spec.lumens && (
+                  <div>
+                    <span className="text-gray-600">Яркость:</span>
+                    <div className="font-medium">{spec.lumens} люмен</div>
+                  </div>
+                )}
+                {spec.resolution && (
+                  <div>
+                    <span className="text-gray-600">Разрешение:</span>
+                    <div className="font-medium">{spec.resolution}</div>
+                  </div>
+                )}
+                {spec.throw_type && (
+                  <div>
+                    <span className="text-gray-600">Тип проекции:</span>
+                    <div className="font-medium">{spec.throw_type}</div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Printer specifications
+    if (typeName.includes("принтер")) {
+      const spec =
+        equipment.printer_specification_data || equipment.printer_char;
+      if (spec) {
+        return (
+          <div className="mt-4">
+            <h4 className="font-medium mb-3 text-gray-700">
+              Характеристики принтера
+            </h4>
+            <div className="bg-gray-50 p-4 rounded-lg">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                {spec.model && (
+                  <div>
+                    <span className="text-gray-600">Модель:</span>
+                    <div className="font-medium">{spec.model}</div>
+                  </div>
+                )}
+                <div>
+                  <span className="text-gray-600">Цветная печать:</span>
+                  <div className="font-medium">{spec.color ? "Да" : "Нет"}</div>
+                </div>
+                <div>
+                  <span className="text-gray-600">Двусторонняя печать:</span>
+                  <div className="font-medium">
+                    {spec.duplex ? "Да" : "Нет"}
+                  </div>
+                </div>
+                {spec.serial_number && (
+                  <div>
+                    <span className="text-gray-600">Серийный номер:</span>
+                    <div className="font-medium">{spec.serial_number}</div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // TV specifications
+    if (typeName.includes("телевизор")) {
+      const spec = equipment.tv_specification_data || equipment.tv_char;
+      if (spec) {
+        return (
+          <div className="mt-4">
+            <h4 className="font-medium mb-3 text-gray-700">
+              Характеристики телевизора
+            </h4>
+            <div className="bg-gray-50 p-4 rounded-lg">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                {spec.model && (
+                  <div>
+                    <span className="text-gray-600">Модель:</span>
+                    <div className="font-medium">{spec.model}</div>
+                  </div>
+                )}
+                {spec.screen_size && (
+                  <div>
+                    <span className="text-gray-600">Размер экрана:</span>
+                    <div className="font-medium">{spec.screen_size}"</div>
+                  </div>
+                )}
+                {spec.resolution && (
+                  <div>
+                    <span className="text-gray-600">Разрешение:</span>
+                    <div className="font-medium">{spec.resolution}</div>
+                  </div>
+                )}
+                {spec.panel_type && (
+                  <div>
+                    <span className="text-gray-600">Тип матрицы:</span>
+                    <div className="font-medium">{spec.panel_type}</div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Router specifications
+    if (typeName.includes("роутер")) {
+      const spec = equipment.router_specification_data || equipment.router_char;
+      if (spec) {
+        return (
+          <div className="mt-4">
+            <h4 className="font-medium mb-3 text-gray-700">
+              Характеристики роутера
+            </h4>
+            <div className="bg-gray-50 p-4 rounded-lg">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                {spec.model && (
+                  <div>
+                    <span className="text-gray-600">Модель:</span>
+                    <div className="font-medium">{spec.model}</div>
+                  </div>
+                )}
+                {spec.ports && (
+                  <div>
+                    <span className="text-gray-600">Количество портов:</span>
+                    <div className="font-medium">{spec.ports}</div>
+                  </div>
+                )}
+                {spec.wifi_standart && (
+                  <div>
+                    <span className="text-gray-600">WiFi стандарт:</span>
+                    <div className="font-medium">{spec.wifi_standart}</div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Monitor specifications
+    if (typeName.includes("монитор")) {
+      const spec =
+        equipment.monitor_specification_data || equipment.monitor_char;
+      if (spec) {
+        return (
+          <div className="mt-4">
+            <h4 className="font-medium mb-3 text-gray-700">
+              Характеристики монитора
+            </h4>
+            <div className="bg-gray-50 p-4 rounded-lg">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                {spec.model && (
+                  <div>
+                    <span className="text-gray-600">Модель:</span>
+                    <div className="font-medium">{spec.model}</div>
+                  </div>
+                )}
+                {spec.screen_size && (
+                  <div>
+                    <span className="text-gray-600">Размер экрана:</span>
+                    <div className="font-medium">{spec.screen_size}"</div>
+                  </div>
+                )}
+                {spec.resolution && (
+                  <div>
+                    <span className="text-gray-600">Разрешение:</span>
+                    <div className="font-medium">{spec.resolution}</div>
+                  </div>
+                )}
+                {spec.panel_type && (
+                  <div>
+                    <span className="text-gray-600">Тип матрицы:</span>
+                    <div className="font-medium">{spec.panel_type}</div>
+                  </div>
+                )}
+                {spec.refresh_rate && (
+                  <div>
+                    <span className="text-gray-600">Частота обновления:</span>
+                    <div className="font-medium">{spec.refresh_rate} Hz</div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Whiteboard specifications
+    if (typeName.includes("доска")) {
+      const spec =
+        equipment.whiteboard_specification_data || equipment.whiteboard_char;
+      if (spec) {
+        return (
+          <div className="mt-4">
+            <h4 className="font-medium mb-3 text-gray-700">
+              Характеристики доски
+            </h4>
+            <div className="bg-gray-50 p-4 rounded-lg">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                {spec.model && (
+                  <div>
+                    <span className="text-gray-600">Модель:</span>
+                    <div className="font-medium">{spec.model}</div>
+                  </div>
+                )}
+                {spec.screen_size && (
+                  <div>
+                    <span className="text-gray-600">Размер:</span>
+                    <div className="font-medium">{spec.screen_size}"</div>
+                  </div>
+                )}
+                {spec.touch_type && (
+                  <div>
+                    <span className="text-gray-600">Тип касания:</span>
+                    <div className="font-medium">{spec.touch_type}</div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Extender specifications
+    if (typeName.includes("удлинитель")) {
+      const spec =
+        equipment.extender_specification_data || equipment.extender_char;
+      if (spec) {
+        return (
+          <div className="mt-4">
+            <h4 className="font-medium mb-3 text-gray-700">
+              Характеристики удлинителя
+            </h4>
+            <div className="bg-gray-50 p-4 rounded-lg">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                {spec.model && (
+                  <div>
+                    <span className="text-gray-600">Модель:</span>
+                    <div className="font-medium">{spec.model}</div>
+                  </div>
+                )}
+                {spec.ports && (
+                  <div>
+                    <span className="text-gray-600">Количество портов:</span>
+                    <div className="font-medium">{spec.ports}</div>
+                  </div>
+                )}
+                {spec.length && (
+                  <div>
+                    <span className="text-gray-600">Длина кабеля:</span>
+                    <div className="font-medium">{spec.length} м</div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      }
+    }
+
+    return null;
   };
 
   const renderEquipmentItem = (item) => {
@@ -503,12 +882,10 @@ const AddedPage = () => {
                 }
               >
                 <div className="space-y-4">
-                  {/* Equipment Items */}
                   <div className="space-y-2">
                     {paginatedItems.map(renderEquipmentItem)}
                   </div>
 
-                  {/* Pagination for this type */}
                   {totalItems > 5 && (
                     <div className="flex justify-end pt-4 border-t">
                       <Pagination
@@ -543,7 +920,6 @@ const AddedPage = () => {
   return (
     <div>
       <Card className="shadow-sm">
-        {/* Filters */}
         <div className="flex space-x-4 mb-6 p-4 bg-gray-50 rounded-lg">
           <Select
             placeholder="Корпус"
@@ -600,7 +976,6 @@ const AddedPage = () => {
           </Button>
         </div>
 
-        {/* Show active filters */}
         {hasActiveFilters() && (
           <div className="mb-4 p-3 bg-indigo-50 rounded-lg">
             <div className="flex items-center space-x-2 text-sm text-indigo-800">
@@ -630,7 +1005,7 @@ const AddedPage = () => {
         {renderEquipmentList()}
       </Card>
 
-      {/* Detail Modal */}
+      {/* Enhanced Detail Modal */}
       <Modal
         title="Подробная информация об оборудовании"
         open={detailModalVisible}
@@ -712,9 +1087,92 @@ const AddedPage = () => {
                       ? `${selectedEquipment.room_data.number} - ${selectedEquipment.room_data.name}`
                       : "Не указано"}
                   </p>
+                  {selectedEquipment.room_data?.building_data && (
+                    <p className="text-gray-600 text-sm mt-1">
+                      Корпус: {selectedEquipment.room_data.building_data.name}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
+
+            {/* Render dynamic technical specifications */}
+            {renderSpecificationDetails(selectedEquipment)}
+
+            {/* Contract Information */}
+            {selectedEquipment.contract_data && (
+              <div className="bg-blue-50 p-4 rounded-lg">
+                <h4 className="font-medium mb-2">Информация о договоре</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <span className="text-gray-600">Номер договора:</span>
+                    <div className="font-medium">
+                      {selectedEquipment.contract_data.number}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">Дата заключения:</span>
+                    <div className="font-medium">
+                      {new Date(
+                        selectedEquipment.contract_data.signed_date
+                      ).toLocaleDateString()}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Author Information */}
+            {selectedEquipment.author && (
+              <div className="bg-purple-50 p-4 rounded-lg">
+                <h4 className="font-medium mb-2 flex items-center">
+                  <FiUser className="mr-2" />
+                  Информация о создании
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <span className="text-gray-600">Автор:</span>
+                    <div className="font-medium">
+                      {selectedEquipment.author.first_name}{" "}
+                      {selectedEquipment.author.last_name}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">Email:</span>
+                    <div className="font-medium">
+                      {selectedEquipment.author.email}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">Роль:</span>
+                    <div className="font-medium">
+                      {selectedEquipment.author.role}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">Дата создания:</span>
+                    <div className="font-medium">
+                      {new Date(
+                        selectedEquipment.created_at
+                      ).toLocaleDateString()}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Equipment Image */}
+            {(selectedEquipment.photo || selectedEquipment.image) && (
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <h4 className="font-medium mb-3">Фото оборудования</h4>
+                <img
+                  src={selectedEquipment.photo || selectedEquipment.image}
+                  alt={selectedEquipment.name}
+                  className="max-w-full h-auto rounded-lg shadow-md"
+                  style={{ maxHeight: "300px", objectFit: "contain" }}
+                />
+              </div>
+            )}
 
             {/* QR Code */}
             {selectedEquipment.inn && (
@@ -728,7 +1186,8 @@ const AddedPage = () => {
                   />
                 </div>
                 <p className="text-sm text-gray-500 mt-2">
-                  Уникальный идентификатор: {selectedEquipment.uid}
+                  Уникальный идентификатор:{" "}
+                  {selectedEquipment.uid || selectedEquipment.inn}
                 </p>
               </div>
             )}

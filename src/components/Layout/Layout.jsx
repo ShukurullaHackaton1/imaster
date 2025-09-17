@@ -1,3 +1,5 @@
+// src/components/Layout/Layout.jsx - Fixed version with complete equipment details in search
+
 "use client";
 
 import { useState, useEffect } from "react";
@@ -14,6 +16,8 @@ import {
   Spin,
   Empty,
   Tooltip,
+  Divider,
+  Tag,
 } from "antd";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
@@ -32,6 +36,10 @@ import {
   FiUser,
   FiMap,
   FiMapPin,
+  FiMonitor,
+  FiCpu,
+  FiHardDrive,
+  FiImage,
 } from "react-icons/fi";
 import { logout } from "../../store/slices/authSlice";
 import {
@@ -57,16 +65,13 @@ const Layout = ({ children }) => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
-  // OPTIMIZED: Use data from Redux store instead of separate API calls
   const { user, userActions } = useSelector((state) => state.auth);
   const { theme } = useSelector((state) => state.settings);
   const { myEquipments } = useSelector((state) => state.equipment);
   const { rooms } = useSelector((state) => state.university);
 
-  // OPTIMIZED: Get equipment count from store instead of API call
   const count = myEquipments?.length || 0;
 
-  // Get page title based on current route
   const getPageTitle = () => {
     const titles = {
       "/": "Главная страница",
@@ -78,9 +83,6 @@ const Layout = ({ children }) => {
     };
     return titles[location.pathname] || "iMaster";
   };
-
-  // REMOVED: getUserActions dispatch - it's already loaded in App.jsx
-  // REMOVED: getRooms API call - it's already loaded in App.jsx
 
   const menuItems = [
     {
@@ -121,7 +123,6 @@ const Layout = ({ children }) => {
     setMobileMenuVisible(false);
   };
 
-  // Updated logout handler with confirmation modal
   const handleLogout = () => {
     Modal.confirm({
       title: "Подтвердите выход",
@@ -138,41 +139,17 @@ const Layout = ({ children }) => {
     });
   };
 
-  // OPTIMIZED: Search function using Redux actions
   const handleSearch = async () => {
     setSearchLoading(true);
     if (!searchValue.trim()) return;
-    console.log(myEquipments.find((c) => c.inn == searchValue));
 
-    await setSearchResults(myEquipments.filter((c) => c.inn == searchValue));
+    const results = myEquipments.filter(
+      (c) => c.inn.slice(0, searchValue.length) == searchValue
+    );
+
+    setSearchResults(results);
     setSearchLoading(false);
     setSearchModalVisible(true);
-    // try {
-    //   // Try QR code search first
-    //   const qrResponse = await dispatch(scanQRCode(searchValue)).unwrap();
-    //   setSearchResults([qrResponse]);
-    //   setSearchModalVisible(true);
-    // } catch (error) {
-    //   // If QR search fails, try regular search
-    //   try {
-    //     const filterResponse = await dispatch(
-    //       getFilteredEquipment({
-    //         search: encodeURIComponent(searchValue),
-    //         inn: encodeURIComponent(searchValue),
-    //       })
-    //     ).unwrap();
-
-    //     const results = filterResponse.results || filterResponse || [];
-
-    //     setSearchModalVisible(true);
-    //   } catch (err) {
-    //     console.error("Search error:", err);
-    //     setSearchResults([]);
-    //     setSearchModalVisible(true);
-    //   }
-    // } finally {
-    //   setSearchLoading(false);
-    // }
   };
 
   const handleEquipmentDetails = (equipment) => {
@@ -181,7 +158,6 @@ const Layout = ({ children }) => {
     setSearchModalVisible(false);
   };
 
-  // Helper function to format time difference
   const formatTimeAgo = (dateString) => {
     const now = new Date();
     const date = new Date(dateString);
@@ -205,7 +181,6 @@ const Layout = ({ children }) => {
     return `${diffInMonths} мес назад`;
   };
 
-  // OPTIMIZED: Render user actions from Redux store
   const renderUserActions = () => {
     if (!userActions || userActions.length === 0) {
       return (
@@ -277,6 +252,350 @@ const Layout = ({ children }) => {
       DISPOSED: "Утилизировано",
     };
     return texts[status] || status;
+  };
+
+  // Helper function to render technical specifications
+  const renderTechnicalSpecs = (equipment) => {
+    const typeName =
+      equipment.type_data?.name?.toLowerCase() ||
+      inventoryTypes.find((c) => c.id == equipment.type)?.name?.toLowerCase() ||
+      "";
+
+    // Computer, Notebook, Monoblok specifications
+    if (
+      typeName.includes("компьютер") ||
+      typeName.includes("ноутбук") ||
+      typeName.includes("моноблок")
+    ) {
+      const spec =
+        equipment.computer_specification_data ||
+        equipment.notebook_specification_data ||
+        equipment.monoblok_specification_data ||
+        equipment.computer_details ||
+        equipment.notebook_char ||
+        equipment.monoblok_char;
+
+      if (spec) {
+        return (
+          <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+            <h4 className="font-medium mb-3 flex items-center">
+              <FiCpu className="mr-2" />
+              Технические характеристики
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              {spec.cpu && (
+                <div>
+                  <span className="text-gray-600">Процессор:</span>
+                  <div className="font-medium">{spec.cpu}</div>
+                </div>
+              )}
+              {spec.ram && (
+                <div>
+                  <span className="text-gray-600">ОЗУ:</span>
+                  <div className="font-medium">{spec.ram}</div>
+                </div>
+              )}
+              {(spec.storage ||
+                (spec.disk_specifications &&
+                  spec.disk_specifications.length > 0)) && (
+                <div>
+                  <span className="text-gray-600">Накопитель:</span>
+                  <div className="font-medium">
+                    {spec.disk_specifications &&
+                    spec.disk_specifications.length > 0
+                      ? spec.disk_specifications
+                          .map(
+                            (disk) => `${disk.capacity_gb}GB ${disk.disk_type}`
+                          )
+                          .join(", ")
+                      : spec.storage}
+                  </div>
+                </div>
+              )}
+              {spec.gpu_specifications &&
+                spec.gpu_specifications.length > 0 && (
+                  <div>
+                    <span className="text-gray-600">Видеокарта:</span>
+                    <div className="font-medium">
+                      {spec.gpu_specifications
+                        .map((gpu) => gpu.model)
+                        .join(", ")}
+                    </div>
+                  </div>
+                )}
+              {(spec.monitor_size || spec.screen_size) && (
+                <div>
+                  <span className="text-gray-600">Размер экрана:</span>
+                  <div className="font-medium">
+                    {spec.monitor_size || spec.screen_size}"
+                  </div>
+                </div>
+              )}
+              <div>
+                <span className="text-gray-600">Периферия:</span>
+                <div className="font-medium">
+                  Клавиатура: {spec.has_keyboard ? "✓" : "✗"}, Мышь:{" "}
+                  {spec.has_mouse ? "✓" : "✗"}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Projector specifications
+    if (typeName.includes("проектор")) {
+      const spec =
+        equipment.projector_specification_data || equipment.projector_char;
+      if (spec) {
+        return (
+          <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+            <h4 className="font-medium mb-3">Характеристики проектора</h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              {spec.model && (
+                <div>
+                  <span className="text-gray-600">Модель:</span>{" "}
+                  <span className="font-medium">{spec.model}</span>
+                </div>
+              )}
+              {spec.lumens && (
+                <div>
+                  <span className="text-gray-600">Яркость:</span>{" "}
+                  <span className="font-medium">{spec.lumens} люмен</span>
+                </div>
+              )}
+              {spec.resolution && (
+                <div>
+                  <span className="text-gray-600">Разрешение:</span>{" "}
+                  <span className="font-medium">{spec.resolution}</span>
+                </div>
+              )}
+              {spec.throw_type && (
+                <div>
+                  <span className="text-gray-600">Тип проекции:</span>{" "}
+                  <span className="font-medium">{spec.throw_type}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Printer specifications
+    if (typeName.includes("принтер")) {
+      const spec =
+        equipment.printer_specification_data || equipment.printer_char;
+      if (spec) {
+        return (
+          <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+            <h4 className="font-medium mb-3">Характеристики принтера</h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              {spec.model && (
+                <div>
+                  <span className="text-gray-600">Модель:</span>{" "}
+                  <span className="font-medium">{spec.model}</span>
+                </div>
+              )}
+              <div>
+                <span className="text-gray-600">Цветная печать:</span>{" "}
+                <span className="font-medium">{spec.color ? "Да" : "Нет"}</span>
+              </div>
+              <div>
+                <span className="text-gray-600">Двусторонняя печать:</span>{" "}
+                <span className="font-medium">
+                  {spec.duplex ? "Да" : "Нет"}
+                </span>
+              </div>
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // TV specifications
+    if (typeName.includes("телевизор")) {
+      const spec = equipment.tv_specification_data || equipment.tv_char;
+      if (spec) {
+        return (
+          <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+            <h4 className="font-medium mb-3">Характеристики телевизора</h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              {spec.model && (
+                <div>
+                  <span className="text-gray-600">Модель:</span>{" "}
+                  <span className="font-medium">{spec.model}</span>
+                </div>
+              )}
+              {spec.screen_size && (
+                <div>
+                  <span className="text-gray-600">Размер экрана:</span>{" "}
+                  <span className="font-medium">{spec.screen_size}"</span>
+                </div>
+              )}
+              {spec.resolution && (
+                <div>
+                  <span className="text-gray-600">Разрешение:</span>{" "}
+                  <span className="font-medium">{spec.resolution}</span>
+                </div>
+              )}
+              {spec.panel_type && (
+                <div>
+                  <span className="text-gray-600">Тип матрицы:</span>{" "}
+                  <span className="font-medium">{spec.panel_type}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Router specifications
+    if (typeName.includes("роутер")) {
+      const spec = equipment.router_specification_data || equipment.router_char;
+      if (spec) {
+        return (
+          <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+            <h4 className="font-medium mb-3">Характеристики роутера</h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              {spec.model && (
+                <div>
+                  <span className="text-gray-600">Модель:</span>{" "}
+                  <span className="font-medium">{spec.model}</span>
+                </div>
+              )}
+              {spec.ports && (
+                <div>
+                  <span className="text-gray-600">Количество портов:</span>{" "}
+                  <span className="font-medium">{spec.ports}</span>
+                </div>
+              )}
+              {spec.wifi_standart && (
+                <div>
+                  <span className="text-gray-600">WiFi стандарт:</span>{" "}
+                  <span className="font-medium">{spec.wifi_standart}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Monitor specifications
+    if (typeName.includes("монитор")) {
+      const spec =
+        equipment.monitor_specification_data || equipment.monitor_char;
+      if (spec) {
+        return (
+          <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+            <h4 className="font-medium mb-3">Характеристики монитора</h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              {spec.model && (
+                <div>
+                  <span className="text-gray-600">Модель:</span>{" "}
+                  <span className="font-medium">{spec.model}</span>
+                </div>
+              )}
+              {spec.screen_size && (
+                <div>
+                  <span className="text-gray-600">Размер экрана:</span>{" "}
+                  <span className="font-medium">{spec.screen_size}"</span>
+                </div>
+              )}
+              {spec.resolution && (
+                <div>
+                  <span className="text-gray-600">Разрешение:</span>{" "}
+                  <span className="font-medium">{spec.resolution}</span>
+                </div>
+              )}
+              {spec.panel_type && (
+                <div>
+                  <span className="text-gray-600">Тип матрицы:</span>{" "}
+                  <span className="font-medium">{spec.panel_type}</span>
+                </div>
+              )}
+              {spec.refresh_rate && (
+                <div>
+                  <span className="text-gray-600">Частота обновления:</span>{" "}
+                  <span className="font-medium">{spec.refresh_rate} Hz</span>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Whiteboard specifications
+    if (typeName.includes("доска")) {
+      const spec =
+        equipment.whiteboard_specification_data || equipment.whiteboard_char;
+      if (spec) {
+        return (
+          <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+            <h4 className="font-medium mb-3">Характеристики доски</h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              {spec.model && (
+                <div>
+                  <span className="text-gray-600">Модель:</span>{" "}
+                  <span className="font-medium">{spec.model}</span>
+                </div>
+              )}
+              {spec.screen_size && (
+                <div>
+                  <span className="text-gray-600">Размер:</span>{" "}
+                  <span className="font-medium">{spec.screen_size}"</span>
+                </div>
+              )}
+              {spec.touch_type && (
+                <div>
+                  <span className="text-gray-600">Тип касания:</span>{" "}
+                  <span className="font-medium">{spec.touch_type}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+    }
+
+    // Extender specifications
+    if (typeName.includes("удлинитель")) {
+      const spec =
+        equipment.extender_specification_data || equipment.extender_char;
+      if (spec) {
+        return (
+          <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+            <h4 className="font-medium mb-3">Характеристики удлинителя</h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              {spec.model && (
+                <div>
+                  <span className="text-gray-600">Модель:</span>{" "}
+                  <span className="font-medium">{spec.model}</span>
+                </div>
+              )}
+              {spec.ports && (
+                <div>
+                  <span className="text-gray-600">Количество портов:</span>{" "}
+                  <span className="font-medium">{spec.ports}</span>
+                </div>
+              )}
+              {spec.length && (
+                <div>
+                  <span className="text-gray-600">Длина кабеля:</span>{" "}
+                  <span className="font-medium">{spec.length} м</span>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+    }
+
+    return null;
   };
 
   return (
@@ -459,29 +778,26 @@ const Layout = ({ children }) => {
             </div>
           ) : searchResults.length > 0 ? (
             searchResults.map((equipment) => {
-              // const equipment = JSON.parse(eq.body);
+              const typeName =
+                equipment.type_data?.name ||
+                inventoryTypes.find((c) => c.id == equipment.type)?.name ||
+                "Неизвестный тип";
 
               return (
                 <Card
                   key={equipment.id}
                   className="cursor-pointer hover:shadow-md transition-shadow"
                   size="small"
-                  onClick={() =>
-                    handleEquipmentDetails({
-                      ...equipment,
-                      title: equipment.title,
-                      room: rooms.find((c) => c.id == equipment.room)?.name,
-                    })
-                  }
+                  onClick={() => handleEquipmentDetails(equipment)}
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex-1">
                       <div className="flex items-center space-x-2 mb-2">
                         <span className="text-indigo-600 font-medium">
-                          {equipment.title}
+                          {equipment.name || equipment.title}
                         </span>
                         <span className="text-gray-500 text-sm">
-                          {equipment.type_data?.name}
+                          {typeName}
                         </span>
                       </div>
                       <div className="text-sm text-gray-500 flex-wrap">
@@ -499,7 +815,11 @@ const Layout = ({ children }) => {
                           <span className="flex items-center gap-1">
                             <FiMapPin size={20} />
                             <span>
-                              {rooms.find((c) => c.id == equipment.room)?.name}
+                              {equipment.room_data?.number &&
+                              equipment.room_data?.name
+                                ? `${equipment.room_data.number} - ${equipment.room_data.name}`
+                                : rooms.find((c) => c.id == equipment.room)
+                                    ?.name || "Не указано"}
                             </span>
                           </span>
                           <span className="flex gap-1">
@@ -530,11 +850,14 @@ const Layout = ({ children }) => {
       {/* Equipment Details Modal */}
       <Modal
         visible={detailModalVisible}
-        onCancel={() => setDetailModalVisible(false)}
+        onCancel={() => {
+          setDetailModalVisible(false);
+          setSelectedEquipment(null);
+        }}
         footer={null}
         width={900}
       >
-        <h1 className="text-3xl font-semibold">
+        <h1 className="text-3xl font-semibold mb-4">
           Подробная информация об оборудовании
         </h1>
         {selectedEquipment && (
@@ -542,7 +865,7 @@ const Layout = ({ children }) => {
             {/* Basic Info */}
             <div>
               <h3 className="text-lg font-medium text-indigo-600 my-4">
-                {selectedEquipment.title}
+                {selectedEquipment.name || selectedEquipment.title}
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -554,10 +877,10 @@ const Layout = ({ children }) => {
                 <div>
                   <span className="text-gray-500">Тип:</span>
                   <span className="ml-2 font-medium">
-                    {
+                    {selectedEquipment.type_data?.name ||
                       inventoryTypes.find((c) => c.id == selectedEquipment.type)
-                        ?.name
-                    }
+                        ?.name ||
+                      "Неизвестный тип"}
                   </span>
                 </div>
                 <div>
@@ -585,24 +908,122 @@ const Layout = ({ children }) => {
               </div>
             </div>
 
-            {/* Description */}
+            <Divider />
+
+            {/* Description & Location */}
             {selectedEquipment.description && (
-              <div className="bg-indigo-50 p-4 flex items-center rounded-lg">
-                <div className="w-[50%]">
-                  <h4 className="font-medium mb-2">Описание</h4>
-                  <p className="text-gray-700">
-                    {selectedEquipment.description}
-                  </p>
+              <div className="bg-indigo-50 p-4 rounded-lg">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <h4 className="font-medium mb-2">Описание</h4>
+                    <p>{selectedEquipment.description}</p>
+                  </div>
+                  <div>
+                    <h4 className="font-medium mb-2 flex items-center">
+                      <span className="mr-2">
+                        <FiMapPin />
+                      </span>
+                      Местоположение
+                    </h4>
+                    <p>
+                      {selectedEquipment.room_data?.number &&
+                      selectedEquipment.room_data?.name
+                        ? `${selectedEquipment.room_data.number} - ${selectedEquipment.room_data.name}`
+                        : rooms.find((c) => c.id == selectedEquipment.room)
+                            ?.name || "Не указано"}
+                    </p>
+                    {selectedEquipment.room_data?.building_data && (
+                      <p className="text-sm text-gray-600 mt-1">
+                        Корпус: {selectedEquipment.room_data.building_data.name}
+                      </p>
+                    )}
+                  </div>
                 </div>
-                <div className="w-[50%]">
-                  <h4 className="font-medium mb-2 flex items-center">
-                    <span className="mr-2">
-                      <FiMapPin />
-                    </span>
-                    Местоположение
-                  </h4>
-                  <p>{selectedEquipment.room}</p>
+              </div>
+            )}
+
+            {/* Render Technical Specifications */}
+            {renderTechnicalSpecs(selectedEquipment)}
+
+            {/* Contract Information */}
+            {selectedEquipment.contract_data && (
+              <div className="bg-blue-50 p-4 rounded-lg">
+                <h4 className="font-medium mb-2">Информация о договоре</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <span className="text-gray-600">Номер договора:</span>
+                    <div className="font-medium">
+                      {selectedEquipment.contract_data.number}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">Дата заключения:</span>
+                    <div className="font-medium">
+                      {new Date(
+                        selectedEquipment.contract_data.signed_date
+                      ).toLocaleDateString()}
+                    </div>
+                  </div>
                 </div>
+              </div>
+            )}
+
+            {/* Author Information */}
+            {selectedEquipment.author && (
+              <div className="bg-yellow-50 p-4 rounded-lg">
+                <h4 className="font-medium mb-2 flex items-center">
+                  <FiUser className="mr-2" />
+                  Информация о создании
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <span className="text-gray-600">Автор:</span>
+                    <div className="font-medium">
+                      {selectedEquipment.author.first_name}{" "}
+                      {selectedEquipment.author.last_name}
+                    </div>
+                  </div>
+                  {selectedEquipment.author.email && (
+                    <div>
+                      <span className="text-gray-600">Email:</span>
+                      <div className="font-medium">
+                        {selectedEquipment.author.email}
+                      </div>
+                    </div>
+                  )}
+                  {selectedEquipment.author.role && (
+                    <div>
+                      <span className="text-gray-600">Роль:</span>
+                      <div className="font-medium">
+                        {selectedEquipment.author.role}
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <span className="text-gray-600">Дата создания:</span>
+                    <div className="font-medium">
+                      {new Date(
+                        selectedEquipment.created_at
+                      ).toLocaleDateString()}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Equipment Image */}
+            {(selectedEquipment.photo || selectedEquipment.image) && (
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <h4 className="font-medium mb-3 flex items-center">
+                  <FiImage className="mr-2" />
+                  Фото оборудования
+                </h4>
+                <img
+                  src={selectedEquipment.photo || selectedEquipment.image}
+                  alt={selectedEquipment.name}
+                  className="max-w-full h-auto rounded-lg shadow-md"
+                  style={{ maxHeight: "400px", objectFit: "contain" }}
+                />
               </div>
             )}
 
@@ -618,7 +1039,8 @@ const Layout = ({ children }) => {
                   />
                 </div>
                 <p className="text-sm text-gray-500 mt-2">
-                  Уникальный идентификатор: {selectedEquipment.uid}
+                  Уникальный идентификатор:{" "}
+                  {selectedEquipment.uid || selectedEquipment.inn}
                 </p>
               </div>
             )}
